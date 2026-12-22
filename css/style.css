@@ -1,0 +1,237 @@
+:root {
+  --bg: #f4efe8;
+  --surface: #fffdf9;
+  --ink: #3c2f2a;
+  --muted: #8a7468;
+  --line: #eadfd3;
+  --coral: #e07a5f;
+  --coral-ink: #fff8f5;
+  --sage: #5f8f78;
+  --gold: #e6b356;
+  --sky: #7aa2c4;
+  --shadow: 0 12px 28px rgb(90 55 35 / 0.08);
+  color-scheme: light;
+  font-family: "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 10% -10%, #ffe7d8 0%, transparent 60%),
+    radial-gradient(700px 380px at 110% 0%, #e7f3ea 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.app {
+  width: min(1080px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 28px 22px 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane.enter { animation: fade 280ms ease; }
+
+.pane[hidden] { display: none; }
+
+header h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+.range {
+  margin: 4px 0 18px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 68vh;
+}
+
+#history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.board {
+  position: relative;
+  min-height: 68vh;
+  height: 100%;
+}
+
+.week-block { margin-bottom: 8px; }
+
+.week-block h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.card {
+  position: absolute;
+  width: min(220px, 42vw);
+  background: var(--paper, #fff3c4);
+  border-radius: 4px 16px 12px 14px;
+  padding: 18px 8px 14px 16px;
+  box-shadow: 0 10px 18px rgb(80 50 20 / 0.14);
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  transform: rotate(var(--r));
+  z-index: 1;
+  cursor: grab;
+  touch-action: none;
+}
+
+.card.dragging {
+  cursor: grabbing;
+  z-index: 6;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 42px;
+  height: 12px;
+  transform: translate(-50%, -40%) rotate(-2deg);
+  background: rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.7);
+}
+
+.card:hover,
+.card.selected {
+  z-index: 4;
+}
+
+.card p {
+  margin: 0;
+  flex: 1;
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: text;
+  outline: none;
+  min-width: 0;
+}
+
+.card.pop {
+  animation: pop 560ms cubic-bezier(0.2, 1.45, 0.36, 1);
+}
+
+.remove {
+  display: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 18px;
+  flex: none;
+}
+
+.card.selected .remove { display: block; }
+
+.remove:hover { background: #f6efe8; color: var(--ink); }
+
+.empty {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 18px;
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+}
+
+nav button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 16px;
+  padding: 13px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+nav button[aria-selected="true"] {
+  background: #f6efe8;
+  color: var(--ink);
+}
+
+.burst {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  pointer-events: none;
+  left: calc(100% - 36px);
+  top: 18px;
+  animation: burst 720ms ease-out forwards;
+}
+
+@keyframes pop {
+  from { transform: translateY(16px) scale(0.86) rotate(var(--r)); }
+  to { transform: rotate(var(--r)); }
+}
+
+@keyframes fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes burst {
+  to { transform: translate(var(--x), var(--y)) scale(0.3); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane, .card.pop, .burst { animation: none; }
+}
