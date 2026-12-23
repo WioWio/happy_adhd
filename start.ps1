@@ -56,6 +56,7 @@ public class HappyAdhdApp {
   [DllImport("user32.dll")] public static extern bool SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
   [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore store);
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr pbc, int flags, ref Guid iid, out IPropertyStore store);
   [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pvar);
@@ -141,6 +142,44 @@ function Get-AppWindow {
     return $byTitle
   }
   return [IntPtr]::Zero
+}
+
+function Get-FitWindowSize {
+  Add-Type -AssemblyName System.Windows.Forms
+  $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $maxX = 0.0
+  $maxY = 0.0
+  $dataPath = Join-Path $root "data.json"
+  if (Test-Path $dataPath) {
+    try {
+      $payload = Get-Content $dataPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      foreach ($item in @($payload.items)) {
+        if ($null -ne $item.x) { $maxX = [Math]::Max($maxX, [double]$item.x) }
+        if ($null -ne $item.y) { $maxY = [Math]::Max($maxY, [double]$item.y) }
+      }
+      foreach ($sticker in @($payload.stickers)) {
+        if ($null -ne $sticker.x) { $maxX = [Math]::Max($maxX, [double]$sticker.x) }
+        if ($null -ne $sticker.y) { $maxY = [Math]::Max($maxY, [double]$sticker.y) }
+      }
+    } catch {
+    }
+  }
+  $width = [Math]::Max(1175, [int][Math]::Ceiling($maxX + 260))
+  $height = [Math]::Max(765, [int][Math]::Ceiling($maxY + 280))
+  $width = [Math]::Min([int]($work.Width * 0.90), $width)
+  $height = [Math]::Min([int]($work.Height * 0.90), $height)
+  $left = $work.Left + [Math]::Max(0, [int](($work.Width - $width) / 2))
+  $top = $work.Top + [Math]::Max(0, [int](($work.Height - $height) / 2))
+  return @{ Width = $width; Height = $height; Left = $left; Top = $top }
+}
+
+function Fit-AppWindow([IntPtr]$handle) {
+  if ($handle -eq [IntPtr]::Zero) {
+    return
+  }
+  $size = Get-FitWindowSize
+  [void][HappyAdhdApp]::ShowWindow($handle, 9)
+  [void][HappyAdhdApp]::MoveWindow($handle, $size.Left, $size.Top, $size.Width, $size.Height, $true)
 }
 
 function Show-AppWindow {
@@ -238,15 +277,22 @@ try {
   }
 
   New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+  $size = Get-FitWindowSize
   Start-Process -FilePath $browser -ArgumentList @(
     "--app=$url",
     "--user-data-dir=$profileDir",
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-sync",
-    "--window-size=1100,800"
+    "--disable-translate",
+    "--disable-features=Translate",
+    "--lang=ru",
+    "--window-position=$($size.Left),$($size.Top)",
+    "--window-size=$($size.Width),$($size.Height)"
   )
-  [void](Wait-AppWindow)
+  if (Wait-AppWindow) {
+    Fit-AppWindow (Get-AppWindow)
+  }
 } finally {
   $mutex.ReleaseMutex() | Out-Null
 }

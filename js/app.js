@@ -8,10 +8,21 @@ const weekPane = document.querySelector("#week-pane");
 const historyPane = document.querySelector("#history-pane");
 const tabWeek = document.querySelector("#tab-week");
 const tabHistory = document.querySelector("#tab-history");
+const stickerTray = document.querySelector("#sticker-tray");
+const stickerGallery = document.querySelector("#sticker-gallery");
+const galleryGrid = document.querySelector("#gallery-grid");
+const galleryClose = document.querySelector("#gallery-close");
 
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const COLORS = ["#e07a5f", "#5f8f78", "#e6b356", "#7aa2c4"];
 const PAPERS = ["#fff3c4", "#ffe4d6", "#d5efc2", "#fde4ef", "#e4eefb", "#cfe8d6"];
+const DEFAULT_PALETTE = ["⭐", "❤️", "🌸", "🌈", "✨", "🎀", "🍀", "🍓", "☀️", "🌙", "🦋", "🐱", "🎵", "💪", "✅", "🔥"];
+const GALLERY = [
+  "⭐", "❤️", "🌸", "🌈", "✨", "🎀", "🍀", "🍓", "☀️", "🌙", "🦋", "🐱", "🎵", "💪", "✅", "🔥",
+  "🌼", "🌻", "🌷", "🍒", "🍉", "🍋", "🧸", "🐶", "🐰", "🦄", "🐸", "🐧", "🌊", "❄️", "⚡", "☁️",
+  "🎈", "🎁", "📌", "📎", "💡", "📚", "☕", "🍪", "🧁", "🍩", "🎯", "🏆", "💎", "🩷", "🧡", "💛",
+  "💚", "💙", "💜", "🤍", "🖤", "😴", "😊", "🥳", "😌", "🙌", "👍", "👀", "💬", "📝", "📅", "🚀",
+];
 
 function startOfWeek(date) {
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -97,7 +108,7 @@ function layout(group) {
     item.y = y;
     spots.push({ id: item.id, x, y, rot: style.rot, paper });
   });
-  const height = Math.max(window.innerHeight * 0.68, ...spots.map((spot) => spot.y + 170), 300);
+  const height = Math.max(window.innerHeight * 0.60, ...spots.map((spot) => spot.y + 170), 300);
   return { spots, height };
 }
 
@@ -122,6 +133,11 @@ function cardElement(item, spot) {
   });
   card.addEventListener("pointerdown", (event) => startDrag(event, card, item));
   card.addEventListener("click", (event) => {
+    if (placingEmoji) {
+      event.stopPropagation();
+      placeFromEvent(event);
+      return;
+    }
     if (card.dataset.dragged === "1") {
       card.dataset.dragged = "";
       event.stopPropagation();
@@ -211,6 +227,7 @@ async function closeCard(card, item) {
 
 function startDrag(event, card, item) {
   if (event.button !== 0) return;
+  if (placingEmoji) return;
   if (event.target.closest(".remove")) return;
   if (card.classList.contains("selected") && event.target.closest("p")) return;
   const board = card.parentElement;
@@ -275,6 +292,9 @@ function burst(card) {
 }
 
 let items = [];
+let stickers = [];
+let palette = [...DEFAULT_PALETTE];
+let placingEmoji = "";
 
 function render() {
   const now = new Date();
@@ -286,8 +306,13 @@ function render() {
   const spotById = new Map(currentLayout.spots.map((spot) => [spot.id, spot]));
   weekList.className = "board";
   weekList.style.height = `${currentLayout.height}px`;
-  weekList.replaceChildren(...currentItems.map((item) => cardElement(item, spotById.get(item.id))));
-  weekEmpty.hidden = currentItems.length > 0;
+  const currentStickers = stickers.filter((sticker) => weekKey(new Date(sticker.createdAt)) === current);
+  weekList.replaceChildren(
+    ...currentItems.map((item) => cardElement(item, spotById.get(item.id))),
+    ...currentStickers.map((sticker) => stickerElement(sticker)),
+  );
+  weekEmpty.hidden = currentItems.length > 0 || currentStickers.length > 0;
+  weekList.style.height = `${Math.max(currentLayout.height, ...currentStickers.map((sticker) => (sticker.y || 0) + 80), 300)}px`;
 
   const groups = new Map();
   items.forEach((item) => {
@@ -318,11 +343,24 @@ function render() {
 }
 
 async function load() {
-  const response = await fetch("/api/items");
-  const payload = await response.json();
+  const [itemsResponse, stickersResponse, paletteResponse] = await Promise.all([
+    fetch("/api/items"),
+    fetch("/api/stickers"),
+    fetch("/api/palette"),
+  ]);
+  const payload = await itemsResponse.json();
+  const stickerPayload = stickersResponse.ok ? await stickersResponse.json() : { stickers: [] };
+  const palettePayload = paletteResponse.ok ? await paletteResponse.json() : { palette: DEFAULT_PALETTE };
   items = Array.isArray(payload.items) ? payload.items : [];
+  stickers = Array.isArray(stickerPayload.stickers) ? stickerPayload.stickers : [];
+  palette = Array.isArray(palettePayload.palette) && palettePayload.palette.length
+    ? palettePayload.palette
+    : [...DEFAULT_PALETTE];
   items.forEach((item) => { item.saved = true; });
+  stickers.forEach((sticker) => { sticker.saved = true; });
   items.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  await pruneOldStickers();
+  renderTray();
   render();
 }
 
@@ -364,13 +402,32 @@ function addSticker(x, y) {
   openCard(card, item);
 }
 
-weekStage.addEventListener("click", (event) => {
-  if (event.target.closest(".card")) return;
-  event.stopPropagation();
+function boardPoint(event) {
   const rect = weekList.getBoundingClientRect();
-  const x = Math.max(8, event.clientX - rect.left - 24);
-  const y = Math.max(8, event.clientY - rect.top - 16);
-  addSticker(x, y);
+  return {
+    x: Math.max(8, event.clientX - rect.left - 24),
+    y: Math.max(8, event.clientY - rect.top - 16),
+  };
+}
+
+function placeFromEvent(event) {
+  if (!placingEmoji) return;
+  const point = boardPoint(event);
+  const emoji = placingEmoji;
+  setPlacing("");
+  placeDecal(emoji, point.x, point.y);
+}
+
+weekStage.addEventListener("click", (event) => {
+  if (placingEmoji) {
+    event.stopPropagation();
+    placeFromEvent(event);
+    return;
+  }
+  if (event.target.closest(".card") || event.target.closest(".decal")) return;
+  event.stopPropagation();
+  const point = boardPoint(event);
+  addSticker(point.x, point.y);
 });
 
 async function removeItem(id) {
@@ -381,14 +438,259 @@ async function removeItem(id) {
 }
 
 document.addEventListener("click", (event) => {
-  if (event.target.closest(".card")) return;
+  if (event.target.closest(".card") || event.target.closest(".decal") || event.target.closest(".tray") || event.target.closest(".gallery")) return;
   document.querySelectorAll(".card.selected").forEach((card) => {
     card.classList.remove("selected");
     card.querySelector("p").contentEditable = "false";
   });
+  document.querySelectorAll(".decal.selected").forEach((decal) => {
+    decal.classList.remove("selected");
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  setPlacing("");
+  closeGallery();
 });
 
 tabWeek.addEventListener("click", () => show("week"));
-tabHistory.addEventListener("click", () => show("history"));
+tabHistory.addEventListener("click", () => {
+  setPlacing("");
+  show("history");
+});
 
+function setPlacing(emoji) {
+  placingEmoji = emoji;
+  weekStage.classList.toggle("placing", Boolean(emoji));
+  stickerTray.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.emoji === emoji ? "true" : "false");
+  });
+}
+
+function renderTray() {
+  const nodes = palette.map((emoji) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.emoji = emoji;
+    button.textContent = emoji;
+    button.setAttribute("aria-label", `Наклейка ${emoji}`);
+    button.setAttribute("aria-pressed", placingEmoji === emoji ? "true" : "false");
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setPlacing(placingEmoji === emoji ? "" : emoji);
+    });
+    return button;
+  });
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "tray-tool";
+  add.textContent = "+";
+  add.setAttribute("aria-label", "Добавить наклейку из галереи");
+  add.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openGallery();
+  });
+  stickerTray.replaceChildren(...nodes, add);
+}
+
+function openGallery() {
+  setPlacing("");
+  renderGallery();
+  stickerGallery.hidden = false;
+}
+
+function closeGallery() {
+  stickerGallery.hidden = true;
+}
+
+function renderGallery() {
+  galleryGrid.replaceChildren(...GALLERY.map((emoji) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = emoji;
+    const onPanel = palette.includes(emoji);
+    button.setAttribute("aria-label", onPanel ? `Убрать ${emoji} с панели` : `Добавить ${emoji}`);
+    button.setAttribute("aria-pressed", onPanel ? "true" : "false");
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (palette.includes(emoji)) {
+        removeFromPalette(emoji);
+        return;
+      }
+      addToPalette(emoji);
+    });
+    return button;
+  }));
+}
+
+let paletteSave = Promise.resolve();
+
+function savePalette() {
+  paletteSave = paletteSave.then(() => fetch("/api/palette", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ palette }),
+  }));
+  return paletteSave;
+}
+
+async function addToPalette(emoji) {
+  if (palette.includes(emoji)) return;
+  palette = [...palette, emoji];
+  renderTray();
+  renderGallery();
+  await savePalette();
+}
+
+async function removeFromPalette(emoji) {
+  palette = palette.filter((entry) => entry !== emoji);
+  if (placingEmoji === emoji) setPlacing("");
+  renderTray();
+  renderGallery();
+  await savePalette();
+}
+
+async function pruneOldStickers() {
+  const current = weekKey(new Date());
+  const stale = stickers.filter((sticker) => weekKey(new Date(sticker.createdAt)) !== current);
+  if (!stale.length) {
+    stickers = stickers.filter((sticker) => weekKey(new Date(sticker.createdAt)) === current);
+    return;
+  }
+  stickers = stickers.filter((sticker) => weekKey(new Date(sticker.createdAt)) === current);
+  await Promise.all(stale.map((sticker) => fetch(`/api/stickers/${encodeURIComponent(sticker.id)}`, { method: "DELETE" })));
+}
+
+function stickerElement(sticker) {
+  const decal = document.createElement("button");
+  decal.type = "button";
+  decal.className = "decal";
+  decal.dataset.id = sticker.id;
+  decal.style.left = `${sticker.x || 0}px`;
+  decal.style.top = `${sticker.y || 0}px`;
+  decal.style.setProperty("--r", `${sticker.rot || 0}deg`);
+  decal.textContent = sticker.emoji;
+  const remove = document.createElement("span");
+  remove.className = "remove";
+  remove.setAttribute("aria-label", "Удалить наклейку");
+  remove.textContent = "×";
+  remove.addEventListener("click", (event) => {
+    event.stopPropagation();
+    removeSticker(sticker.id);
+  });
+  decal.addEventListener("pointerdown", (event) => startStickerDrag(event, decal, sticker));
+  decal.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (placingEmoji) {
+      placeFromEvent(event);
+      return;
+    }
+    if (decal.dataset.dragged === "1") {
+      decal.dataset.dragged = "";
+      return;
+    }
+    document.querySelectorAll(".decal.selected").forEach((other) => {
+      if (other !== decal) other.classList.remove("selected");
+    });
+    decal.classList.toggle("selected");
+  });
+  decal.append(remove);
+  return decal;
+}
+
+function startStickerDrag(event, decal, sticker) {
+  if (event.button !== 0) return;
+  if (placingEmoji) return;
+  if (event.target.closest(".remove")) return;
+  const board = decal.parentElement;
+  const originX = event.clientX;
+  const originY = event.clientY;
+  const offsetX = event.clientX - decal.offsetLeft;
+  const offsetY = event.clientY - decal.offsetTop;
+  let moved = false;
+  decal.setPointerCapture(event.pointerId);
+
+  function move(moveEvent) {
+    if (Math.abs(moveEvent.clientX - originX) + Math.abs(moveEvent.clientY - originY) > 6) {
+      moved = true;
+      decal.classList.add("dragging");
+    }
+    if (!moved) return;
+    sticker.x = Math.max(0, moveEvent.clientX - offsetX);
+    sticker.y = Math.max(0, moveEvent.clientY - offsetY);
+    decal.style.left = `${sticker.x}px`;
+    decal.style.top = `${sticker.y}px`;
+    const needed = sticker.y + 80;
+    if (needed > board.clientHeight) board.style.height = `${needed}px`;
+  }
+
+  function end() {
+    decal.removeEventListener("pointermove", move);
+    decal.removeEventListener("pointerup", end);
+    decal.classList.remove("dragging");
+    if (moved) {
+      decal.dataset.dragged = "1";
+      saveStickerPosition(sticker);
+    }
+  }
+
+  decal.addEventListener("pointermove", move);
+  decal.addEventListener("pointerup", end);
+}
+
+async function placeDecal(emoji, x, y) {
+  const sticker = {
+    id: crypto.randomUUID(),
+    emoji,
+    createdAt: new Date().toISOString(),
+    x,
+    y,
+    rot: ((hash(emoji + x + y) % 17) - 8),
+    saved: false,
+  };
+  stickers.push(sticker);
+  render();
+  const response = await fetch("/api/stickers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: sticker.id,
+      emoji: sticker.emoji,
+      createdAt: sticker.createdAt,
+      x: sticker.x,
+      y: sticker.y,
+      rot: sticker.rot,
+    }),
+  });
+  if (!response.ok) {
+    stickers = stickers.filter((entry) => entry.id !== sticker.id);
+    render();
+    return;
+  }
+  sticker.saved = true;
+}
+
+async function saveStickerPosition(sticker) {
+  if (!sticker.saved) return;
+  await fetch(`/api/stickers/${encodeURIComponent(sticker.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ x: sticker.x, y: sticker.y }),
+  });
+}
+
+async function removeSticker(id) {
+  const response = await fetch(`/api/stickers/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) return;
+  stickers = stickers.filter((sticker) => sticker.id !== id);
+  render();
+}
+
+galleryClose.addEventListener("click", () => closeGallery());
+stickerGallery.addEventListener("click", (event) => {
+  if (event.target === stickerGallery) closeGallery();
+});
+
+renderTray();
 load();

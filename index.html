@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" translate="no">
 <head>
   <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta http-equiv="Content-Language" content="ru">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Happy ADHD</title>
   <link rel="icon" href="happy.png">
@@ -17,6 +19,17 @@
       <div class="stage" id="week-stage">
         <p class="empty" id="week-empty" hidden>Нажми на свободное место и напиши, что сделала.</p>
         <div class="board" id="week-list"></div>
+      </div>
+      <div class="tray" id="sticker-tray" aria-label="Наклейки"></div>
+      <div class="gallery" id="sticker-gallery" hidden>
+        <div class="gallery-card">
+          <header>
+            <h2>Галерея</h2>
+            <p class="gallery-hint">Нажми, чтобы добавить на панель или убрать с неё.</p>
+            <button type="button" id="gallery-close" aria-label="Закрыть">×</button>
+          </header>
+          <div class="gallery-grid" id="gallery-grid"></div>
+        </div>
       </div>
     </section>
 
