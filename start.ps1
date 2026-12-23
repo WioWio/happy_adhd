@@ -1,4 +1,5 @@
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+try { $Host.UI.RawUI.WindowTitle = "HappyADHD.Launch" } catch { }
 $url = "http://127.0.0.1:8771/"
 $profileDir = Join-Path $env:LOCALAPPDATA "HappyADHD\browser"
 $windowTitle = "Happy ADHD"
@@ -42,6 +43,7 @@ public class HappyAdhdApp {
 
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -64,6 +66,9 @@ public class HappyAdhdApp {
     IntPtr found = IntPtr.Zero;
     EnumWindows((hWnd, lParam) => {
       if (!IsWindowVisible(hWnd) && !IsIconic(hWnd)) return true;
+      var cls = new StringBuilder(256);
+      GetClassName(hWnd, cls, cls.Capacity);
+      if (!cls.ToString().Equals("Chrome_WidgetWin_1", StringComparison.Ordinal)) return true;
       var sb = new StringBuilder(512);
       GetWindowText(hWnd, sb, sb.Capacity);
       if (sb.ToString().Equals(needle, StringComparison.OrdinalIgnoreCase)) {
