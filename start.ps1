@@ -218,12 +218,20 @@ function Get-BrowserPath {
   return $null
 }
 
+function Get-PythonPath {
+  $bundled = Join-Path $root "python\python.exe"
+  if (Test-Path $bundled) {
+    return $bundled
+  }
+  return "python"
+}
+
 function Ensure-Server {
   $listening = Get-NetTCPConnection -LocalPort 8771 -State Listen -ErrorAction SilentlyContinue
   if ($listening) {
     return
   }
-  Start-Process -FilePath "python" -ArgumentList "server.py" -WorkingDirectory $root -WindowStyle Hidden
+  Start-Process -FilePath (Get-PythonPath) -ArgumentList "server.py" -WorkingDirectory $root -WindowStyle Hidden
   foreach ($try in 1..20) {
     Start-Sleep -Milliseconds 250
     try {
